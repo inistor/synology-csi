@@ -33,9 +33,10 @@ Fixes are picked from upstream and other forks when they make sense, credited in
 
 ## Status
 
-Under active reorganisation; there is no release yet. CI publishes an image for every push to
-`ghcr.io/inistor/synology-csi`, tagged by branch and commit. Releases (`v0.1.0` onwards) will publish the image
-with the version tag and the chart to `oci://ghcr.io/inistor/charts/synology-csi`.
+Released as `v0.1.0` onwards; see [CHANGELOG.md](CHANGELOG.md) and the
+[releases](https://github.com/inistor/synology-csi/releases). Each release publishes the image
+`ghcr.io/inistor/synology-csi:<version>` and the chart `oci://ghcr.io/inistor/charts/synology-csi` at the same
+version. Every push to `main` also publishes an image tagged `main` and `sha-<commit>`.
 
 ## Features
 
@@ -85,13 +86,8 @@ Install the chart with your values (StorageClasses, snapshot classes, node setti
 [deploy/helm/values.yaml](deploy/helm/values.yaml)):
 
 ```sh
-# From a release:
 helm install synology-csi oci://ghcr.io/inistor/charts/synology-csi --version <version> \
   --namespace synology-csi --values my-values.yaml
-
-# Before the first release, from a checkout, with the image CI built from dev:
-helm install synology-csi deploy/helm --namespace synology-csi --values my-values.yaml \
-  --set images.plugin.tag=dev
 ```
 
 Check that the controller and one node pod per node are running with `kubectl get pods -n synology-csi`, and run
@@ -131,7 +127,8 @@ volumeSnapshotClasses:
 ```
 
 ```sh
-helm install synology-csi-trial deploy/helm --namespace synology-csi-trial --values trial-values.yaml
+helm install synology-csi-trial oci://ghcr.io/inistor/charts/synology-csi --version <version> \
+  --namespace synology-csi-trial --values trial-values.yaml
 ```
 
 Each copy then serves only the PVs and classes that name it, with its own kubelet socket. Both see every
@@ -243,7 +240,11 @@ For auditing DSM against the cluster, e.g. hunting leftovers. `<pv>` is the PV n
   (default `smb`).
 
 CI checks formatting, builds, runs the unit tests and lints the chart on every push and pull request, and
-publishes images for pushes and the chart for `v*` tags.
+publishes images for pushes.
+
+To release, on `main`: add a `## vX.Y.Z` section to [CHANGELOG.md](CHANGELOG.md), set `version` and
+`appVersion` in [deploy/helm/Chart.yaml](deploy/helm/Chart.yaml), commit, then tag `vX.Y.Z` and push the tag. CI
+publishes the image and the chart, and creates the GitHub release with that CHANGELOG section as its notes.
 
 ## License
 
