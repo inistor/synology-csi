@@ -3,6 +3,12 @@
 Each release publishes the image `ghcr.io/inistor/synology-csi:<version>` and the chart
 `oci://ghcr.io/inistor/charts/synology-csi` at the same version.
 
+## v0.1.1
+
+- `controller.extraArgs` passes extra arguments to each controller sidecar (`provisioner`, `attacher`,
+  `resizer`, `snapshotter`), e.g. `--worker-threads` to cap how many volume operations run against DSM at once.
+  Nothing is added unless set.
+
 ## v0.1.0
 
 First release of the fork, branched from SynologyOpenSource/synology-csi v1.4.0 and run in production before

@@ -28,6 +28,13 @@ controller:
   # Applied to every container in the controller pod.
   resources: { }
   # replicas: 2   # extra replicas are standbys; leader election keeps one active
+  # Extra arguments for each sidecar, added after the chart's own.
+  extraArgs: { }
+  #   provisioner:
+  #     - --worker-threads=4   # concurrent volume creations/deletions; upstream default 100
+  #   attacher: []
+  #   resizer: []
+  #   snapshotter: []
 fullnameOverride: ""
 images:
   attacher:

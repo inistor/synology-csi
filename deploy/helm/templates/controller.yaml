@@ -130,6 +130,9 @@ spec:
             - --leader-election
             - --timeout=120s
             - --v=2
+            {{- with dig "extraArgs" "provisioner" nil $.Values.controller }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           env:
             - name: ADDRESS
               value: /var/lib/csi/sockets/pluginproxy/csi.sock
@@ -149,6 +152,9 @@ spec:
             - --csi-address=$(ADDRESS)
             - --leader-election
             - --v=2
+            {{- with dig "extraArgs" "attacher" nil $.Values.controller }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           env:
             - name: ADDRESS
               value: /var/lib/csi/sockets/pluginproxy/csi.sock
@@ -169,6 +175,9 @@ spec:
             - --leader-election
             - --timeout=120s
             - --v=2
+            {{- with dig "extraArgs" "resizer" nil $.Values.controller }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           env:
             - name: ADDRESS
               value: /var/lib/csi/sockets/pluginproxy/csi.sock
@@ -190,6 +199,9 @@ spec:
             - --leader-election
             - --timeout=120s
             - --v=2
+            {{- with dig "extraArgs" "snapshotter" nil $.Values.controller }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           env:
             - name: ADDRESS
               value: /var/lib/csi/sockets/pluginproxy/csi.sock
