@@ -121,7 +121,10 @@ func TestIscsiadmSessionParsesStdoutOnly(t *testing.T) {
 	}
 	tools := NewTools(exec)
 
-	got := tools.iscsiadm_session()
+	got, err := tools.iscsiadm_session()
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	want := []iscsiSession{
 		{Protocol: "tcp", Id: 1, Portal: "10.10.10.20:3260", Iqn: sessionTestIqn, Name: "k8s-csi.pvc-aaa"},

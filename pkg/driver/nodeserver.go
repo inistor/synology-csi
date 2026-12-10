@@ -76,15 +76,21 @@ func waitForDevicePathToExist(path string) error {
 }
 
 // for unstage, resize volume
-func (t *tools) getExistedVolumeMountPath(targetIqn string, mappingIndex int) string {
+// getExistedVolumeMountPath finds the device of a target's LUN through its
+// sessions. An error means the sessions couldn't be listed; "" with no error
+// means no device was found.
+func (t *tools) getExistedVolumeMountPath(targetIqn string, mappingIndex int) (string, error) {
 	paths := []string{}
 
-	sessions := t.listSessionsByIqn(targetIqn)
+	sessions, err := t.listSessionsByIqn(targetIqn)
+	if err != nil {
+		return "", err
+	}
 	for _, session := range sessions {
 		paths = append(paths, fmt.Sprintf("%sip-%s-iscsi-%s-lun-%d", "/dev/disk/by-path/", session.Portal, targetIqn, mappingIndex))
 	}
 
-	return getVolumeMountPath(paths)
+	return getVolumeMountPath(paths), nil
 }
 
 func getExistedNvmeDevPath(subsysNqn string, uuid string) string {
@@ -317,7 +323,13 @@ func (ns *nodeServer) logoutTarget(k8sVolume *models.K8sVolumeRespSpec) error {
 
 	// Assume target and lun 1-1 mapping
 	mappingIndex := k8sVolume.Target.MappedLuns[0].MappingIndex
-	volumeMountPath := ns.tools.getExistedVolumeMountPath(k8sVolume.Target.Iqn, mappingIndex)
+	volumeMountPath, err := ns.tools.getExistedVolumeMountPath(k8sVolume.Target.Iqn, mappingIndex)
+	if err != nil {
+		// Without the sessions there is no device to check for use or to
+		// flush, and no telling whether a logout is due: fail, and let
+		// kubelet retry.
+		return status.Errorf(codes.Internal, "Not logging out of target[%s]: %v", k8sVolume.Target.Iqn, err)
+	}
 
 	// Logging out from under a mounted filesystem fails every write after it, and
 	// btrfs answers the first failed write by forcing itself read-only. Unstage
@@ -1192,7 +1204,11 @@ func (ns *nodeServer) NodeExpandVolume(ctx context.Context, req *csi.NodeExpandV
 
 		// Assume target and lun 1-1 mapping
 		mappingIndex := k8sVolume.Target.MappedLuns[0].MappingIndex
-		volumeMountPath = ns.tools.getExistedVolumeMountPath(k8sVolume.Target.Iqn, mappingIndex)
+		var err error
+		volumeMountPath, err = ns.tools.getExistedVolumeMountPath(k8sVolume.Target.Iqn, mappingIndex)
+		if err != nil {
+			return nil, status.Errorf(codes.Internal, "Can't get volume mount path: %v", err)
+		}
 		if volumeMountPath == "" {
 			return nil, status.Error(codes.Internal, "Can't get volume mount path")
 		}

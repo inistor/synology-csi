@@ -153,7 +153,10 @@ func commandStderr(err error) string {
 	return ""
 }
 
-func (t *tools) iscsiadm_session() []iscsiSession {
+// iscsiadm_session lists the host's iSCSI sessions. An error means the listing
+// failed, or timed out, so nothing can be said about any session: callers must
+// not read it as "no sessions", or a logout is skipped while the session stays.
+func (t *tools) iscsiadm_session() ([]iscsiSession, error) {
 	cmd := t.iscsiadm("-m", "session")
 	// Output() rather than CombinedOutput(): iscsiadm diagnostics go to stderr
 	// and must never reach parseSessions.
@@ -161,13 +164,13 @@ func (t *tools) iscsiadm_session() []iscsiSession {
 	if err != nil {
 		if isExitStatus(err, iscsiErrNoObjsFound) { // `-m session` with no sessions logged in
 			log.Info("No active iscsi session found.")
-		} else {
-			log.Errorf("Failed to run iscsiadm session: %v: %s", err, commandStderr(err))
+			return nil, nil
 		}
-		return []iscsiSession{}
+		log.Errorf("Failed to run iscsiadm session: %v: %s", err, commandStderr(err))
+		return nil, fmt.Errorf("failed to list iSCSI sessions: %w", err)
 	}
 
-	return parseSessions(string(out))
+	return parseSessions(string(out)), nil
 }
 
 // iscsiadm_new_node records the one target and portal the driver is about to
@@ -279,20 +282,26 @@ func (t *tools) iscsiadm_rescan(iqn string) error {
 	return nil
 }
 
-func (t *tools) hasSession(targetIqn string, portal string) bool {
-	sessions := t.iscsiadm_session()
+func (t *tools) hasSession(targetIqn string, portal string) (bool, error) {
+	sessions, err := t.iscsiadm_session()
+	if err != nil {
+		return false, err
+	}
 
 	for _, s := range sessions {
 		if targetIqn == s.Iqn && (portal == s.Portal || portal == "") {
-			return true
+			return true, nil
 		}
 	}
 
-	return false
+	return false, nil
 }
 
-func (t *tools) listSessionsByIqn(targetIqn string) (matchedSessions []iscsiSession) {
-	sessions := t.iscsiadm_session()
+func (t *tools) listSessionsByIqn(targetIqn string) (matchedSessions []iscsiSession, err error) {
+	sessions, err := t.iscsiadm_session()
+	if err != nil {
+		return nil, err
+	}
 
 	for _, s := range sessions {
 		if targetIqn == s.Iqn {
@@ -300,11 +309,15 @@ func (t *tools) listSessionsByIqn(targetIqn string) (matchedSessions []iscsiSess
 		}
 	}
 
-	return matchedSessions
+	return matchedSessions, nil
 }
 
 func (d *initiatorDriver) login(targetIqn string, portal string) error {
-	if d.tools.hasSession(targetIqn, portal) {
+	exists, err := d.tools.hasSession(targetIqn, portal)
+	if err != nil {
+		return err
+	}
+	if exists {
 		log.Infof("Session[%s] already exists.", targetIqn)
 		// A killed iscsiadm leaves its login running in iscsid, so the
 		// session can exist without the update below having run. Setting
@@ -354,7 +367,13 @@ func (d *initiatorDriver) setManualStartup(targetIqn, portal string) {
 func (d *initiatorDriver) logout(targetIqn string, ip string) error {
 	portal := fmt.Sprintf("%s:%d", ip, ISCSIPort)
 
-	if d.tools.hasSession(targetIqn, "") {
+	exists, err := d.tools.hasSession(targetIqn, "")
+	if err != nil {
+		// Unknown is not "no session": skipping the logout and reporting it
+		// done would leave the session behind with nothing to retry it.
+		return err
+	}
+	if exists {
 		if err := d.tools.iscsiadm_logout(targetIqn); err != nil {
 			log.Errorf("Failed in logout of the target.\nTarget [%s], Portal [%s], Err[%v]",
 				targetIqn, portal, err)
@@ -380,7 +399,11 @@ func (d *initiatorDriver) logout(targetIqn string, ip string) error {
 }
 
 func (d *initiatorDriver) rescan(targetIqn string) error {
-	if !d.tools.hasSession(targetIqn, "") {
+	exists, err := d.tools.hasSession(targetIqn, "")
+	if err != nil {
+		return err
+	}
+	if !exists {
 		msg := fmt.Sprintf("Session[%s] doesn't exist.", targetIqn)
 		log.Error(msg)
 		return errors.New(msg)

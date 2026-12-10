@@ -55,14 +55,14 @@ func TestAHungIscsiadmIsStopped(t *testing.T) {
 	}
 }
 
-// The session listing is stopped too; it then reads as no sessions, which
-// every caller already handles.
+// The session listing is stopped too, and reports that it failed: read as
+// "no sessions", it would let an unstage skip the logout and report success.
 func TestAHungSessionListingIsStopped(t *testing.T) {
 	hung := hungIscsiadm(t)
 	started := time.Now()
 
-	if sessions := hung.iscsiadm_session(); len(sessions) != 0 {
-		t.Errorf("a hung listing returned sessions: %v", sessions)
+	if _, err := hung.iscsiadm_session(); err == nil {
+		t.Error("a hung listing reported success")
 	}
 	if elapsed := time.Since(started); elapsed > 10*time.Second {
 		t.Errorf("the hung listing ran for %v", elapsed)

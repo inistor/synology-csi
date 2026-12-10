@@ -60,3 +60,48 @@ func TestLogoutOfASessionThatJustEndedSucceeds(t *testing.T) {
 		}
 	}
 }
+
+// A session listing that fails says nothing about the session. Read as "no
+// session", it skipped the logout and reported the unstage done, leaving the
+// session logged in with nothing to retry it.
+func TestUnstageFailsWhenTheSessionsCannotBeListed(t *testing.T) {
+	e := &recordingExecutor{fail: "-m session"}
+	ns := &nodeServer{Initiator: newTestInitiator(e), tools: NewTools(e)}
+	volume := &models.K8sVolumeRespSpec{
+		DsmIp:  "1.2.3.4",
+		Target: webapi.TargetInfo{Iqn: testIqn, MappedLuns: []webapi.MappedLun{{MappingIndex: 1}}},
+	}
+
+	err := ns.logoutTarget(volume)
+
+	if status.Code(err) != codes.Internal {
+		t.Fatalf("logoutTarget with a failed session listing = %v, want Internal", err)
+	}
+	if i := e.find("-o delete"); i >= 0 {
+		t.Errorf("deleted the node record without knowing the session was gone: %q", e.ran[i])
+	}
+}
+
+// The logout itself refuses too, for any caller, and keeps the record.
+func TestLogoutFailsWhenTheSessionsCannotBeListed(t *testing.T) {
+	e := &recordingExecutor{fail: "-m session"}
+
+	if err := newTestInitiator(e).logout(testIqn, "1.2.3.4"); err == nil {
+		t.Fatal("logout succeeded without knowing whether the session exists")
+	}
+	if i := e.find("-o delete"); i >= 0 {
+		t.Errorf("deleted the node record without knowing the session was gone: %q", e.ran[i])
+	}
+}
+
+// "No sessions at all" is iscsiadm's exit 21, an answer and not a failure.
+func TestNoSessionsAtAllIsNotAFailure(t *testing.T) {
+	e := &recordingExecutor{fail: "-m session", failStatus: iscsiErrNoObjsFound}
+
+	if err := newTestInitiator(e).logout(testIqn, "1.2.3.4"); err != nil {
+		t.Fatalf("logout with no sessions logged in = %v, want success", err)
+	}
+	if e.find("-o delete") < 0 {
+		t.Errorf("expected the node record to be removed, ran: %v", e.ran)
+	}
+}
