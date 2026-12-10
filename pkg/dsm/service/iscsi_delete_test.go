@@ -15,8 +15,11 @@ type fakeIscsi struct {
 	luns    map[string]webapi.LunInfo
 	targets map[int]webapi.TargetInfo
 
-	failTargetDelete, failLunDelete, failList, failLunGet error
-	calls                                                 []string
+	failTargetDelete, failLunDelete, failList, failLunGet, failLunList error
+	// unlisted LUNs exist but are left out of LunList, as a LUN created
+	// after the list or of a type the list doesn't ask for would be.
+	unlisted map[string]bool
+	calls    []string
 }
 
 func newFakeIscsi() *fakeIscsi {
@@ -26,7 +29,22 @@ func newFakeIscsi() *fakeIscsi {
 	return f
 }
 
+func (f *fakeIscsi) LunList() ([]webapi.LunInfo, error) {
+	f.calls = append(f.calls, "LunList")
+	if f.failLunList != nil {
+		return nil, f.failLunList
+	}
+	var out []webapi.LunInfo
+	for uuid, lun := range f.luns {
+		if !f.unlisted[uuid] {
+			out = append(out, lun)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeIscsi) LunGet(uuid string) (webapi.LunInfo, error) {
+	f.calls = append(f.calls, "LunGet")
 	if f.failLunGet != nil {
 		return webapi.LunInfo{}, f.failLunGet
 	}

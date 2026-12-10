@@ -15,6 +15,7 @@ import (
 
 // iscsiDeleteAPI is the part of the DSM API that deleting an iSCSI volume uses.
 type iscsiDeleteAPI interface {
+	LunList() ([]webapi.LunInfo, error)
 	LunGet(uuid string) (webapi.LunInfo, error)
 	LunDelete(uuid string) error
 	TargetList() ([]webapi.TargetInfo, error)
