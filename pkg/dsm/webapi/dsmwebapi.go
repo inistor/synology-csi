@@ -26,7 +26,6 @@ type DSM struct {
 	Port               int
 	Username           string
 	Password           string
-	Sid                string
 	Https              bool
 	Controller         string
 	TLSCACert          string
@@ -37,6 +36,39 @@ type DSM struct {
 	clientOnce sync.Once
 	client     *http.Client
 	clientErr  error
+
+	// Every request reads the session id, and a re-login writes it, from
+	// concurrent CSI calls.
+	sessionMu sync.Mutex
+	sid       string
+	// loginMu lets one re-login run at a time. A DSM session ends for every
+	// request at once, and a login for each one would replace the session
+	// the one before it just made.
+	loginMu sync.Mutex
+}
+
+// session is the session id the DSM's last login returned.
+func (dsm *DSM) session() string {
+	dsm.sessionMu.Lock()
+	defer dsm.sessionMu.Unlock()
+	return dsm.sid
+}
+
+func (dsm *DSM) setSession(sid string) {
+	dsm.sessionMu.Lock()
+	defer dsm.sessionMu.Unlock()
+	dsm.sid = sid
+}
+
+// relogin logs in again unless another request already replaced the
+// session that expired.
+func (dsm *DSM) relogin(expired string) error {
+	dsm.loginMu.Lock()
+	defer dsm.loginMu.Unlock()
+	if dsm.session() != expired {
+		return nil
+	}
+	return dsm.Login()
 }
 
 type SystemInfo struct {
@@ -110,20 +142,26 @@ func (dsm *DSM) httpClient() (*http.Client, error) {
 }
 
 func (dsm *DSM) sendRequest(apiTemplate interface{}, params url.Values, cgiPath string) (Response, error) {
-	resp, err := dsm.sendRequestWithoutConnectionCheck(apiTemplate, params, cgiPath)
+	sid := dsm.session()
+	resp, err := dsm.send(sid, apiTemplate, params, cgiPath)
 	if err != nil && (resp.ErrorCode == 105 || resp.ErrorCode == 106 || resp.ErrorCode == 119) { // 105: WEBAPI_ERR_NO_PERMISSION, 106: session timeout, 119: WEBAPI_ERR_SID_NOT_FOUND
 		// Re-login
-		if err := dsm.Login(); err != nil {
+		if err := dsm.relogin(sid); err != nil {
 			return Response{}, fmt.Errorf("Failed to re-login to DSM: [%s]. err: %v", dsm.Ip, err)
 		}
 		log.Info("Re-login succeeded.")
-		return dsm.sendRequestWithoutConnectionCheck(apiTemplate, params, cgiPath)
+		return dsm.send(dsm.session(), apiTemplate, params, cgiPath)
 	}
 
 	return resp, err
 }
 
 func (dsm *DSM) sendRequestWithoutConnectionCheck(apiTemplate interface{}, params url.Values, cgiPath string) (Response, error) {
+	return dsm.send(dsm.session(), apiTemplate, params, cgiPath)
+}
+
+// send makes one request on the session sid.
+func (dsm *DSM) send(sid string, apiTemplate interface{}, params url.Values, cgiPath string) (Response, error) {
 	client, err := dsm.httpClient()
 	if err != nil {
 		return Response{}, err
@@ -153,8 +191,8 @@ func (dsm *DSM) sendRequestWithoutConnectionCheck(apiTemplate interface{}, param
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	if dsm.Sid != "" {
-		cookie := http.Cookie{Name: "id", Value: dsm.Sid}
+	if sid != "" {
+		cookie := http.Cookie{Name: "id", Value: sid}
 		req.AddCookie(&cookie)
 	}
 
@@ -252,7 +290,7 @@ func (dsm *DSM) Login() error {
 	if !ok {
 		return fmt.Errorf("Failed to assert response to %T", &LoginResp{})
 	}
-	dsm.Sid = loginResp.Sid
+	dsm.setSession(loginResp.Sid)
 
 	return nil
 }
@@ -268,7 +306,7 @@ func (dsm *DSM) Logout() error {
 	if err != nil {
 		return err
 	}
-	dsm.Sid = ""
+	dsm.setSession("")
 
 	return nil
 }
