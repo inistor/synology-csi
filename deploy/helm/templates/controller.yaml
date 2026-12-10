@@ -172,6 +172,9 @@ spec:
         - name: csi-resizer
           args:
             - --csi-address=$(ADDRESS)
+            # The plugin expands volumes in use, so the resizer needn't
+            # watch every pod in the cluster for claims in use.
+            - --handle-volume-inuse-error=false
             - --leader-election
             - --timeout=120s
             - --v=2
@@ -262,5 +265,21 @@ spec:
         - {{ include "synology-csi.clientInfoSecretVolume" $ | nindent 10 }}
         - name: socket-dir
           emptyDir: { }
+{{- with .podDisruptionBudget }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  labels:
+    app: controller
+    {{- include "synology-csi.labels" $ | nindent 4 }}
+  name: {{ include "synology-csi.fullname" $ }}-controller
+spec:
+  {{- toYaml . | nindent 2 }}
+  selector:
+    matchLabels:
+      app: controller
+      {{- include "synology-csi.selectorLabels" $ | nindent 6 }}
+{{- end }}
 {{- end }}
 {{- end }}

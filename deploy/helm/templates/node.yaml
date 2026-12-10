@@ -79,6 +79,12 @@ spec:
           {{- with $.Values.node.resources }}
           resources: {{- toYaml . | nindent 12 }}
           {{- end }}
+          # Root, to write its socket into the kubelet's root-owned plugin
+          # registry, but with no capabilities or privilege.
+          securityContext:
+            {{- include "synology-csi.restrictedContainer" $ | nindent 12 }}
+            seccompProfile:
+              type: RuntimeDefault
           volumeMounts:
             - name: plugin-dir
               mountPath: /csi

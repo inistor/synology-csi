@@ -23,11 +23,26 @@ clientInfoSecret:
 # Affinity, nodeSelector, tolerations, resources and replicas for the controller Deployment.
 controller:
   affinity: { }
+  # With more than one replica, keep them on different nodes, so losing a node
+  # leaves a standby to take over:
+  # affinity:
+  #   podAntiAffinity:
+  #     preferredDuringSchedulingIgnoredDuringExecution:
+  #       - weight: 100
+  #         podAffinityTerm:
+  #           topologyKey: kubernetes.io/hostname
+  #           labelSelector:
+  #             matchLabels:
+  #               app: controller
+  #               app.kubernetes.io/name: synology-csi
   nodeSelector: { }
   tolerations: [ ]
   # Applied to every container in the controller pod.
   resources: { }
   # replicas: 2   # extra replicas are standbys; leader election keeps one active
+  # The spec of a PodDisruptionBudget for the controller; none if empty.
+  podDisruptionBudget: { }
+  #   maxUnavailable: 1   # with replicas: 2, a drain takes one at a time
   # Extra arguments for each sidecar, added after the chart's own.
   extraArgs: { }
   #   provisioner:
