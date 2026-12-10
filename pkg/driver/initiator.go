@@ -19,11 +19,13 @@ limitations under the License.
 package driver
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/inistor/synology-csi/pkg/utils/hostexec"
 	log "github.com/sirupsen/logrus"
@@ -69,7 +71,20 @@ type tools struct {
 	// ISCSIReplacementTimeout, in seconds, goes into the record of every target
 	// logged in to. Zero leaves the record with the node's own default.
 	ISCSIReplacementTimeout int
+	// commandTimeout replaces iscsiadmTimeout when it is set.
+	commandTimeout time.Duration
 }
+
+// iscsiadmTimeout stops an iscsiadm that iscsid never answers, so a stage or
+// an unstage fails and the kubelet calls again instead of waiting on it
+// forever. It is longer than a login to an unreachable portal takes to give up
+// under open-iscsi's default retries (8 x 15s), so it cuts short no login that
+// could still succeed.
+//
+// Killing iscsiadm can't leave its record database locked: iscsiadm holds that
+// lock only while it reads or writes a record file, never while it waits on
+// iscsid, which is where it hangs.
+const iscsiadmTimeout = 3 * time.Minute
 
 // NewTools creates a new tools wrapper for calling utilities with given executor
 func NewTools(executor hostexec.Executor) tools {
@@ -79,7 +94,15 @@ func NewTools(executor hostexec.Executor) tools {
 }
 
 func (t *tools) iscsiadm(cmdArgs ...string) utilexec.Cmd {
-	return t.executor.Command("iscsiadm", cmdArgs...)
+	timeout := iscsiadmTimeout
+	if t.commandTimeout != 0 {
+		timeout = t.commandTimeout
+	}
+	// The caller runs the command after this returns, so the timer, not a
+	// deferred cancel, ends the context.
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(timeout, cancel)
+	return t.executor.CommandContext(ctx, "iscsiadm", cmdArgs...)
 }
 
 // parseSession takes the raw stdout from the `iscsiadm -m session` command and encodes it into an iSCSI session type
@@ -283,6 +306,11 @@ func (t *tools) listSessionsByIqn(targetIqn string) (matchedSessions []iscsiSess
 func (d *initiatorDriver) login(targetIqn string, portal string) error {
 	if d.tools.hasSession(targetIqn, portal) {
 		log.Infof("Session[%s] already exists.", targetIqn)
+		// A killed iscsiadm leaves its login running in iscsid, so the
+		// session can exist without the update below having run. Setting
+		// the startup again is harmless, and without it a host whose
+		// default is automatic logs in at boot before the kubelet asks.
+		d.setManualStartup(targetIqn, portal)
 		return nil
 	}
 
@@ -308,13 +336,19 @@ func (d *initiatorDriver) login(targetIqn string, portal string) error {
 		return err
 	}
 
-	if err := d.tools.iscsiadm_update_node_startup(targetIqn, portal); err != nil {
-		log.Warnf("Failed to update target node.startup to manual: %v", err)
-	}
+	d.setManualStartup(targetIqn, portal)
 
 	log.Infof("Login target portal [%s], iqn [%s].", portal, targetIqn)
 
 	return nil
+}
+
+// setManualStartup keeps iscsid from logging in to the target at boot, so
+// only a stage logs the node in.
+func (d *initiatorDriver) setManualStartup(targetIqn, portal string) {
+	if err := d.tools.iscsiadm_update_node_startup(targetIqn, portal); err != nil {
+		log.Warnf("Failed to update target node.startup to manual: %v", err)
+	}
 }
 
 func (d *initiatorDriver) logout(targetIqn string, ip string) error {
