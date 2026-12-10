@@ -19,8 +19,13 @@ type recordingExecutor struct {
 	// fail makes any command whose joined form contains this substring return
 	// an error.
 	fail string
+	// failStatus, when set, makes that failure an exit with this status.
+	failStatus int
 	// sessionOutput is what `iscsiadm -m session` reports.
 	sessionOutput string
+	// sessionOutputs, while not used up, answers the session listings in
+	// order before sessionOutput does.
+	sessionOutputs []string
 }
 
 func (e *recordingExecutor) Command(cmd string, args ...string) utilexec.Cmd {
@@ -30,10 +35,16 @@ func (e *recordingExecutor) Command(cmd string, args ...string) utilexec.Cmd {
 	out := ""
 	if cmd == "iscsiadm" && len(args) >= 2 && args[0] == "-m" && args[1] == "session" {
 		out = e.sessionOutput
+		if len(e.sessionOutputs) > 0 {
+			out, e.sessionOutputs = e.sessionOutputs[0], e.sessionOutputs[1:]
+		}
 	}
 
 	action := func() ([]byte, []byte, error) {
 		if e.fail != "" && strings.Contains(line, e.fail) {
+			if e.failStatus != 0 {
+				return []byte("boom"), nil, testingexec.FakeExitError{Status: e.failStatus}
+			}
 			return []byte("boom"), nil, fmt.Errorf("command failed")
 		}
 		return []byte(out), nil, nil

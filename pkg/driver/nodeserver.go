@@ -369,7 +369,12 @@ func (ns *nodeServer) logoutTarget(k8sVolume *models.K8sVolumeRespSpec) error {
 		}
 	}
 
-	ns.Initiator.logout(k8sVolume.Target.Iqn, k8sVolume.DsmIp)
+	// A failed logout fails the unstage, so kubelet retries it and the
+	// volume stays held on this node: with PUBLISH_UNPUBLISH_VOLUME, the
+	// attachment isn't released to another node while it is still logged in.
+	if err := ns.Initiator.logout(k8sVolume.Target.Iqn, k8sVolume.DsmIp); err != nil {
+		return status.Errorf(codes.Internal, "Failed to log out of target[%s]: %v", k8sVolume.Target.Iqn, err)
+	}
 	return nil
 }
 

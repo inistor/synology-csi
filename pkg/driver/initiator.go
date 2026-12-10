@@ -48,6 +48,22 @@ const (
 	ISCSIPort = 3260
 )
 
+// iscsiadm's exit statuses, from open-iscsi's iscsi_err.h.
+const (
+	// iscsiErrSessNotFound is ISCSI_ERR_SESS_NOT_FOUND: the session ended
+	// while iscsiadm worked on it, as when it ends during a logout.
+	iscsiErrSessNotFound = 2
+	// iscsiErrNoObjsFound is ISCSI_ERR_NO_OBJS_FOUND: no session or record
+	// matches, such as a logout of a target with no session.
+	iscsiErrNoObjsFound = 21
+)
+
+// isExitStatus reports whether err is a host command's exit with status.
+func isExitStatus(err error, status int) bool {
+	var exitErr utilexec.ExitError
+	return errors.As(err, &exitErr) && exitErr.ExitStatus() == status
+}
+
 type tools struct {
 	executor hostexec.Executor
 	// ISCSIReplacementTimeout, in seconds, goes into the record of every target
@@ -120,8 +136,7 @@ func (t *tools) iscsiadm_session() []iscsiSession {
 	// and must never reach parseSessions.
 	out, err := cmd.Output()
 	if err != nil {
-		exitErr, ok := err.(utilexec.ExitError)
-		if ok && exitErr.ExitStatus() == 21 { // iscsiadm: No active sessions
+		if isExitStatus(err, iscsiErrNoObjsFound) { // `-m session` with no sessions logged in
 			log.Info("No active iscsi session found.")
 		} else {
 			log.Errorf("Failed to run iscsiadm session: %v: %s", err, commandStderr(err))
@@ -199,6 +214,12 @@ func (t *tools) iscsiadm_logout(iqn string) error {
 		"--targetname", iqn,
 		"--logout")
 	if _, err := cmd.CombinedOutput(); err != nil {
+		// The session was listed a moment ago, but may have ended since: it
+		// is gone either way, which is what a logout is for.
+		if isExitStatus(err, iscsiErrNoObjsFound) || isExitStatus(err, iscsiErrSessNotFound) {
+			log.Infof("Session[%s] had already ended at logout.", iqn)
+			return nil
+		}
 		return err
 	}
 	return nil
