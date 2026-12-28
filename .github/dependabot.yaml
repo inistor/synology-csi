@@ -10,11 +10,20 @@ updates:
       semver-major-days: 14
       semver-minor-days: 7
       semver-patch-days: 2
-    # The k8s.io modules release together and must stay at one version.
+    # One PR per group instead of one per module, which kept hitting
+    # Dependabot's open-PR limit. A module goes to the first group it matches:
+    # the k8s.io modules release together and must stay at one version; the
+    # rest come as one PR. A major version still gets a PR of its own.
     groups:
       k8s:
         patterns:
           - "k8s.io/*"
+      go:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
 
   - package-ecosystem: "docker"
     directory: "/"
@@ -22,6 +31,13 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 7
+    groups:
+      images:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -29,3 +45,10 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 7
+    groups:
+      actions:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
