@@ -22,7 +22,7 @@ RUN env GOARCH=$(echo "$TARGETPLATFORM" | cut -f2 -d/) \
         make VERSION="$VERSION"
 
 ############## Final stage ##############
-FROM alpine:3.24
+FROM alpine:3.25
 LABEL description="Synology CSI Plugin"
 
 # Runtime tools. mkfs/fsck/blkid run inside this container (see
