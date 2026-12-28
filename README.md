@@ -58,7 +58,8 @@ Driver name: `csi.san.synology.com`.
 - Every node can reach the DSM. Depending on the protocols you use, nodes need:
   - iSCSI: `open-iscsi` with `iscsid` running;
   - NVMe/TCP: the `nvme-tcp` kernel module;
-  - btrfs/xfs volumes: kernel support for that filesystem.
+  - btrfs/xfs volumes: kernel support for that filesystem. New btrfs volumes use the block group tree, which
+    needs Linux 6.1 or later to mount read-write.
 - For snapshots: the [external-snapshotter](https://github.com/kubernetes-csi/external-snapshotter) CRDs and
   snapshot-controller installed in the cluster, at the same version as the chart's `images.snapshotter.tag`.
   Upstream's install manifest at each tag runs the previous release's snapshot-controller image, so override its
