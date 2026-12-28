@@ -137,7 +137,7 @@ volumeSnapshotClasses:
     # One of true or false (default):
     ##disabled: false
     # One of "Retain" or "Delete" (default):
-    deletionPolicy: Delete
+    ##deletionPolicy: Delete
     # One of true or false (default):
     ##isDefault: false
 

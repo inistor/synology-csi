@@ -122,8 +122,7 @@ storageClasses:
 volumeSnapshotClasses:
   synology-snapshotclass:
     disabled: true
-  synology-snapshotclass-trial:
-    deletionPolicy: Delete
+  synology-snapshotclass-trial: { }
 ```
 
 ```sh

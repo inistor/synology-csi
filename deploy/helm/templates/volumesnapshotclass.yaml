@@ -3,9 +3,7 @@
 {{- if not .disabled }}
 ---
 apiVersion: snapshot.storage.k8s.io/v1
-{{- with .deletionPolicy }}
-deletionPolicy: {{ . }}
-{{- end }}
+deletionPolicy: {{ .deletionPolicy | default "Delete" }}
 driver: {{ $.Values.driverName }}
 kind: VolumeSnapshotClass
 metadata:
