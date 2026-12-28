@@ -3,6 +3,51 @@
 Each release publishes the image `ghcr.io/inistor/synology-csi:<version>` and the chart
 `oci://ghcr.io/inistor/charts/synology-csi` at the same version.
 
+## v0.2.0
+
+Several fixes are ported from the forks of Chris Guidry (chrisguidry/synology-csi) and dhkim
+(walnutkim/synology-csi); each commit credits its source.
+
+### Data safety
+
+- An unstage whose iSCSI logout fails now fails, so the kubelet retries it, instead of reporting success with
+  the session still logged in. A target or session that is already gone counts as logged out.
+- A failed or timed-out iSCSI session listing is no longer read as "no sessions": login, logout, rescan,
+  unstage and expansion stop with an error instead of acting on it.
+- An `iscsiadm` that does not return is stopped after 3 minutes, instead of holding the node plugin's operation
+  forever.
+
+### Reliability
+
+- After a kubelet restart, staging a volume whose staging path is already mounted answers at once, without a
+  DSM lookup or an iSCSI login, so a slow or unreachable DSM no longer fails volumes already in use.
+- A LUN already mapped to its target is not mapped again.
+- iSCSI volumes are looked up with one LUN list instead of one DSM call per LUN.
+- The DSM session id is locked, and only one re-login runs at a time when DSM ends the session.
+- Logging in to a target that already has a session also sets it to manual startup.
+
+### Chart
+
+- `controller.podDisruptionBudget` adds a PodDisruptionBudget for the controller; values.yaml shows
+  anti-affinity for more than one replica.
+- The resizer runs with `--handle-volume-inuse-error=false`: the driver expands volumes online.
+- The node-driver-registrar runs with a restricted security context.
+- A VolumeSnapshotClass added without `deletionPolicy` now gets `Delete` instead of failing the install, and an
+  entry with nothing under it is an empty class.
+
+### Requirements
+
+- The image moves to Alpine 3.25, whose btrfs-progs 7.3 creates btrfs filesystems with the block group tree.
+  New btrfs volumes need Linux 6.1 or later to mount read-write; existing volumes are unchanged.
+- The driver's DSM user must be in the administrators group (now stated in the README).
+
+### Other
+
+- Kubernetes client libraries 0.38, gRPC 1.86, golang.org/x/sys 0.51.
+- `test/e2e/run.sh`: an end-to-end test against a real DSM, installed beside an existing driver. This release
+  passed it against an RS422+ (DSM 7) on Kubernetes 1.38 with kernel 6.8.
+- CI runs `go vet` and lints the chart with Helm 3 and Helm 4.
+
 ## v0.1.1
 
 - `controller.extraArgs` passes extra arguments to each controller sidecar (`provisioner`, `attacher`,
