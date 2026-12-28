@@ -10,6 +10,11 @@ updates:
       semver-major-days: 14
       semver-minor-days: 7
       semver-patch-days: 2
+    # The k8s.io modules release together and must stay at one version.
+    groups:
+      k8s:
+        patterns:
+          - "k8s.io/*"
 
   - package-ecosystem: "docker"
     directory: "/"
