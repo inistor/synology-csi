@@ -63,15 +63,30 @@ jobs:
     permissions:
       contents: read
 
+    # Helm 3 and 4 read the same values differently (Helm 4 drops null
+    # entries from the chart's defaults), so the chart is checked with both.
+    strategy:
+      matrix:
+        helm: [ v3.22.2, latest ]
+
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
 
-      # Helm is preinstalled on GitHub-hosted runners.
+      - name: Set up Helm
+        uses: azure/setup-helm@v5.1.0
+        with:
+          version: ${{ matrix.helm }}
+
       - name: Lint and render chart
         run: |
+          helm version --short
           helm lint deploy/helm --kube-version 1.35.0
           helm template synology-csi deploy/helm --kube-version 1.35.0 >/dev/null
+          helm template synology-csi-test deploy/helm --kube-version 1.35.0 -f test/e2e/values.yaml >/dev/null
+          # The default classes must render: Helm 4 silently drops an empty one.
+          helm template synology-csi deploy/helm --kube-version 1.35.0 |
+            grep -q '^kind: VolumeSnapshotClass$'
 
   image:
     needs: [build, chart-lint]
