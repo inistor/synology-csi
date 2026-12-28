@@ -54,7 +54,7 @@ Driver name: `csi.san.synology.com`.
 
 - Kubernetes 1.35 or later.
 - DSM 7.0 or later (or DSM UC 3.1+, DSME 1.0+), with at least one storage pool and volume, and a dedicated DSM
-  user for the driver.
+  user for the driver in the administrators group (DSM refuses others' logins to its storage API).
 - Every node can reach the DSM. Depending on the protocols you use, nodes need:
   - iSCSI: `open-iscsi` with `iscsid` running;
   - NVMe/TCP: the `nvme-tcp` kernel module;
