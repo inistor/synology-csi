@@ -237,8 +237,14 @@ For auditing DSM against the cluster, e.g. hunting leftovers. `<pv>` is the PV n
 - `make sanity`: the CSI sanity suite against a real DSM. Needs root, `config/client-info.yml`, and
   `test/sanity/sanity-test-secret-file.yaml` copied from its template; `SANITY_PROTOCOL` picks the protocol
   (default `smb`).
+- `test/e2e/run.sh install|test|uninstall`: an end-to-end test of a CI-built image against a real DSM and
+  cluster, installed as a second copy beside production ([test/e2e/values.yaml](test/e2e/values.yaml): its own
+  driver name, classes and namespace, volumes on `/volume2`). `test` provisions, writes, restarts the node
+  plugin, expands, snapshots and restores, runs NFS, kills the controller leader mid-provision, then deletes
+  everything and checks that nothing is left on the nodes or DSM. Needs a DSM user in the administrators group;
+  the script's header lists its environment. Run it before a release.
 
-CI checks formatting, builds, runs the unit tests and lints the chart on every push and pull request, and
+CI checks formatting, vets, builds, runs the unit tests and lints the chart on every push and pull request, and
 publishes images for pushes.
 
 To release, on `main`: add a `## vX.Y.Z` section to [CHANGELOG.md](CHANGELOG.md), set `version` and
