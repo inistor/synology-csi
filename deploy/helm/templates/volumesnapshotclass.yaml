@@ -1,17 +1,19 @@
 {{- if $.Values.snapshotter.enabled }}
-{{- range $name, $_ := $.Values.volumeSnapshotClasses }}
-{{- if not .disabled }}
+{{- range $name, $c := $.Values.volumeSnapshotClasses }}
+{{- /* an entry with only comments under it is null: an empty class */}}
+{{- $c = $c | default dict }}
+{{- if not $c.disabled }}
 ---
 apiVersion: snapshot.storage.k8s.io/v1
-deletionPolicy: {{ .deletionPolicy | default "Delete" }}
+deletionPolicy: {{ $c.deletionPolicy | default "Delete" }}
 driver: {{ $.Values.driverName }}
 kind: VolumeSnapshotClass
 metadata:
   annotations:
-    snapshot.storage.kubernetes.io/is-default-class: {{ default "false" .isDefault | quote }}
+    snapshot.storage.kubernetes.io/is-default-class: {{ default "false" $c.isDefault | quote }}
   labels: {{- include "synology-csi.labels" $ | nindent 4 }}
   name: {{ $name }}
-{{- with .parameters }}
+{{- with $c.parameters }}
 parameters: {{- toYaml . | nindent 2 }}
 {{- end }}
 {{- end }}

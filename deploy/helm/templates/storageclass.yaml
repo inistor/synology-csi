@@ -1,25 +1,27 @@
-{{- range $name, $_ := $.Values.storageClasses }}
-{{- if not .disabled }}
+{{- range $name, $c := $.Values.storageClasses }}
+{{- /* an entry with only comments under it is null: an empty class */}}
+{{- $c = $c | default dict }}
+{{- if not $c.disabled }}
 ---
 allowVolumeExpansion: true
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
 metadata:
   annotations:
-    storageclass.kubernetes.io/is-default-class: {{ default "false" .isDefault | quote }}
+    storageclass.kubernetes.io/is-default-class: {{ default "false" $c.isDefault | quote }}
   labels: {{- include "synology-csi.labels" $ | nindent 4 }}
   name: {{ $name }}
-{{- with .mountOptions }}
+{{- with $c.mountOptions }}
 mountOptions: {{- toYaml . | nindent 2 }}
 {{- end }}
-{{- with .parameters }}
+{{- with $c.parameters }}
 parameters: {{- toYaml . | nindent 2 }}
 {{- end }}
 provisioner: {{ $.Values.driverName }}
-{{- with .reclaimPolicy }}
+{{- with $c.reclaimPolicy }}
 reclaimPolicy: {{ . }}
 {{- end }}
-{{- with .volumeBindingMode }}
+{{- with $c.volumeBindingMode }}
 volumeBindingMode: {{ . }}
 {{- end }}
 {{- end }}

@@ -136,8 +136,9 @@ volumeSnapshotClasses:
   synology-snapshotclass:
     # One of true or false (default):
     ##disabled: false
-    # One of "Retain" or "Delete" (default):
-    ##deletionPolicy: Delete
+    # One of "Retain" or "Delete" (default). Keep at least one key set here: Helm 4
+    # drops an entry with nothing under it, and with it this class.
+    deletionPolicy: Delete
     # One of true or false (default):
     ##isDefault: false
 
